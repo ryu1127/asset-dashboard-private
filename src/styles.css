@@ -1014,3 +1014,14 @@ a {
     gap: 2px;
   }
 }
+
+.budget-part-row td {
+  font-size: 12px;
+  color: var(--muted);
+}
+.budget-part-row td:first-child {
+  padding-left: 44px;
+}
+.budget-part-row.clickable {
+  cursor: pointer;
+}

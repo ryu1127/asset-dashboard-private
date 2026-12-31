@@ -142,12 +142,12 @@ export default function Ledger() {
   );
 
   const budgetGroups = useMemo(
-    () => (data ? budgetVsActual(data.transactions, data.budgetItems, ym) : []),
-    [data, ym]
+    () => (data ? budgetVsActual(data.transactions, data.budgetItems, ym, members) : []),
+    [data, ym, members]
   );
   const savingGroups = useMemo(
-    () => (data ? budgetVsActual(data.transactions, data.budgetItems, ym, "저축·투자") : []),
-    [data, ym]
+    () => (data ? budgetVsActual(data.transactions, data.budgetItems, ym, members, "저축·투자") : []),
+    [data, ym, members]
   );
   const savingTotals = useMemo(() => {
     let budget = 0;
@@ -272,6 +272,7 @@ export default function Ledger() {
       rows = rows.filter(
         (t) =>
           t.subCategory === txSubCategoryFilter ||
+          members.some((m) => t.subCategory === `${txSubCategoryFilter}_${m}`) ||
           (txSubCategoryFilter === "미분류" && !t.subCategory)
       );
     }
@@ -288,7 +289,7 @@ export default function Ledger() {
           return (a.amountKRW - b.amountKRW) * dir;
       }
     });
-  }, [monthTx, txCategoryFilter, txSubCategoryFilter, txSort]);
+  }, [monthTx, txCategoryFilter, txSubCategoryFilter, txSort, members]);
 
   const byCategory = useMemo(
     () => (data ? expenseByCategory(data.transactions, ym, memberFilter, members) : []),
@@ -508,8 +509,8 @@ export default function Ledger() {
                             const rowOver = r.budget > 0 && r.actual > r.budget;
                             const canDrill = g.category !== "미분류" && r.actual > 0;
                             return (
+                              <Fragment key={g.category + "|" + r.subCategory}>
                               <tr
-                                key={g.category + "|" + r.subCategory}
                                 className={"budget-child-row" + (canDrill ? " clickable" : "")}
                                 title={canDrill ? "눌러서 이 항목의 거래내역 보기" : undefined}
                                 onClick={
@@ -523,6 +524,28 @@ export default function Ledger() {
                                 <td />
                                 <td className="right muted">{r.budget > 0 ? won(r.budget) : "—"}</td>
                               </tr>
+                              {r.parts?.map((part) => {
+                                // 이름 없는 금액은 따로 걸러 볼 수 없으니 누르지 않게 둔다.
+                                const named = part.subCategory !== r.subCategory;
+                                return (
+                                  <tr
+                                    key={part.subCategory}
+                                    className={"budget-part-row" + (named ? " clickable" : "")}
+                                    title={named ? "눌러서 이 세부항목의 거래내역 보기" : undefined}
+                                    onClick={
+                                      named
+                                        ? () => showTransactionsOf(g.category, part.subCategory)
+                                        : undefined
+                                    }
+                                  >
+                                    <td>└ {named ? part.subCategory : "이름 없이 기록"}</td>
+                                    <td className="right muted">{won(part.actual)}</td>
+                                    <td />
+                                    <td />
+                                  </tr>
+                                );
+                              })}
+                              </Fragment>
                             );
                           })}
                       </Fragment>
@@ -779,6 +802,10 @@ export default function Ledger() {
                     onChange={(e) => setTxSubCategoryFilter(e.target.value)}
                   >
                     <option value="all">전체 소분류</option>
+                    {/* 합산된 줄("부모님")에서 넘어온 값은 거래의 소분류 목록에 없을 수 있다 */}
+                    {txSubCategoryFilter !== "all" && !txSubCategories.includes(txSubCategoryFilter) && (
+                      <option value={txSubCategoryFilter}>{txSubCategoryFilter} 전체</option>
+                    )}
                     {txSubCategories.map((c) => (
                       <option key={c} value={c}>
                         {c}

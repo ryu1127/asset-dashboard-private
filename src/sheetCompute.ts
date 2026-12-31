@@ -128,6 +128,8 @@ export interface CategoryBudgetRow {
   subCategory: string;
   budget: number;
   actual: number;
+  // "부모님_동헌"처럼 이름이 붙은 지출이 이 줄에 합산됐을 때의 세부 내역
+  parts?: { subCategory: string; actual: number }[];
 }
 
 export interface CategoryBudgetGroup {
@@ -141,6 +143,7 @@ export function budgetVsActual(
   txs: SheetTransaction[],
   budgetItems: SheetBudgetItem[],
   ym: string,
+  members: string[],
   scope: "소비" | "저축·투자" = "소비"
 ): CategoryBudgetGroup[] {
   const inScope = (category: string) => isSavingCategory(category) === (scope === "저축·투자");
@@ -166,6 +169,23 @@ export function budgetVsActual(
     g.budget += b.monthlyBudget;
     g.actual += actual;
     g.rows.push({ subCategory: b.subCategory, budget: b.monthlyBudget, actual });
+  }
+
+  // 예산설정에 "부모님_동헌" 줄이 따로 없고 "부모님" 줄만 있으면 거기에 합산한다.
+  for (const [key, actual] of actualMap) {
+    const [category, subCategory] = key.split("|");
+    const member = members.find((m) => subCategory.endsWith(`_${m}`));
+    if (!member) continue;
+    const base = subCategory.slice(0, -(member.length + 1));
+    const group = groups.get(category);
+    const row = group?.rows.find((r) => r.subCategory === base);
+    if (!group || !row) continue;
+    // 이름 없이 "부모님"으로 적은 금액이 있으면 세부 합이 맞도록 함께 남긴다.
+    if (!row.parts) row.parts = row.actual > 0 ? [{ subCategory: base, actual: row.actual }] : [];
+    row.parts.push({ subCategory, actual });
+    row.actual += actual;
+    group.actual += actual;
+    actualMap.delete(key);
   }
 
   // 예산설정에 없는(미분류) 지출도 놓치지 않고 "미분류"로 모아 보여준다.
